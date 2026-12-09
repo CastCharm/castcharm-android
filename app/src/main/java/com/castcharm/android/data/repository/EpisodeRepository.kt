@@ -588,5 +588,6 @@ fun EpisodeOut.toEntity(
         created_at = parseServerDateTime(created_at) ?: 0L,
         sync_pending_progress = existing?.sync_pending_progress ?: false,
         sync_pending_played = existing?.sync_pending_played ?: false,
+        has_enclosure = has_enclosure ?: (enclosure_url != null),
     )
 }

@@ -31,7 +31,7 @@ import com.castcharm.android.data.db.entities.FeedEntity
 
 @Database(
     entities = [FeedEntity::class, EpisodeEntity::class, DownloadEntity::class, PlaylistEntity::class, PlaylistMemberEntity::class, DownloadOwnerEntity::class],
-    version = 9
+    version = 10
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun feedDao(): FeedDao
@@ -94,6 +94,17 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        // 9 → 10: what a shared podcast allows, and whether an episode can be
+        // downloaded by the server (sharees no longer see the link itself).
+        // Defaults keep every control visible until the next refresh fills them in.
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE feeds ADD COLUMN can_download INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE feeds ADD COLUMN can_manage_feed INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE episodes ADD COLUMN has_enclosure INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             // Double-checked locking. The second check, inside the lock, is the
             // half that actually makes this safe and was previously missing: two
@@ -114,7 +125,7 @@ abstract class AppDatabase : RoomDatabase() {
                     // Known schema steps migrate in place so local_path links and
                     // unsynced offline progress survive an update. The destructive
                     // fallback only covers a jump no migration describes.
-                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { INSTANCE = it }

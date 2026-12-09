@@ -130,7 +130,12 @@ fun EpisodeCard(
     // has to hunt for. Appended rather than slotted next to isSelected so adding it
     // did not shuffle the positional argument order of a component with six callers.
     selectionActive: Boolean = false,
+    // False when the podcast is shared without the Download permission, so
+    // "Save to Server" / "Retry Server" would only be refused.
+    canDownloadToServer: Boolean = true,
 ) {
+    // The server can only fetch an episode that has a link in the feed.
+    val serverDownloadAllowed = canDownloadToServer && episode.has_enclosure
     // Resolve artwork URL through a four-level fallback chain:
     // 1. Episode-specific custom image (set by the user or override)
     // 2. Episode-level image from the RSS feed entry
@@ -591,20 +596,24 @@ fun EpisodeCard(
                             }
 
                             EpisodeDownloadActionOverride.SAVE_TO_SERVER -> {
-                                EpisodeActionButton(
-                                    icon = Icons.Default.CloudDownload,
-                                    label = "Save to Server",
-                                    onClick = onDownloadToServer
-                                )
+                                if (serverDownloadAllowed) {
+                                    EpisodeActionButton(
+                                        icon = Icons.Default.CloudDownload,
+                                        label = "Save to Server",
+                                        onClick = onDownloadToServer
+                                    )
+                                }
                             }
 
                             EpisodeDownloadActionOverride.RETRY_SERVER -> {
-                                EpisodeActionButton(
-                                    icon = Icons.Default.Error,
-                                    label = "Retry Server",
-                                    tint = MaterialTheme.colorScheme.error,
-                                    onClick = onDownloadToServer
-                                )
+                                if (serverDownloadAllowed) {
+                                    EpisodeActionButton(
+                                        icon = Icons.Default.Error,
+                                        label = "Retry Server",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        onClick = onDownloadToServer
+                                    )
+                                }
                             }
                         }
 

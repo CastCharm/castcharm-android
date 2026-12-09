@@ -715,6 +715,12 @@ class EpisodeListViewModel(private val feedId: Int) : ViewModel() {
     // spinner remains visible without a gap.
     fun syncFeed() {
         if (CastCharmApp.isOfflineMode || !CastCharmApp.apiClient.isInitialized) return
+        // On a podcast shared without the Settings permission the server won't
+        // re-read the feed for us; pull-to-refresh still reloads the episodes.
+        if (_uiState.value.feed?.can_manage_feed == false) {
+            refreshEpisodes()
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isSyncing = true) }
             runCatching { CastCharmApp.apiClient.getApi().refreshFeed(feedId) }

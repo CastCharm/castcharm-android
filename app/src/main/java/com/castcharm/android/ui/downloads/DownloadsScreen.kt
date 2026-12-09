@@ -448,7 +448,8 @@ fun DownloadsScreen(
                                 ) { item ->
                                     ServerInProgressCard(
                                         item = item,
-                                        onRetry = if (item.episode.status == "failed") {
+                                        onRetry = if (item.episode.status == "failed" &&
+                                            item.feed?.can_download != false && item.episode.has_enclosure) {
                                             { viewModel.retryServerDownload(item.episode.id) }
                                         } else null
                                     )
@@ -634,6 +635,7 @@ fun DownloadsScreen(
                                         onPlay = { onPlayEpisode(episode.id) },
                                         onTogglePlayedStatus = { viewModel.togglePlayed(episode.id, episode.played) },
                                         onDownloadToServer = { viewModel.retryServerDownload(episode.id) },
+                                        canDownloadToServer = item.feed?.can_download != false,
                                         onDownloadToDevice = {},
                                         downloadActionOverride = overrideState
                                     )

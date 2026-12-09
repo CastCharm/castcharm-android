@@ -576,12 +576,17 @@ fun EpisodeListScreen(
                                 expanded = showMenu,
                                 onDismissRequest = { showMenu = false }
                             ) {
-                                DropdownMenuItem(
-                                    text = { Text("Sync Feed") },
-                                    leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null) },
-                                    enabled = !uiState.isSyncing && !uiState.isRefreshing,
-                                    onClick = { showMenu = false; viewModel.syncFeed() }
-                                )
+                                // Both are podcast settings: on a shared podcast they
+                                // need the owner's Settings permission.
+                                val mayManage = feed?.can_manage_feed != false
+                                if (mayManage) {
+                                    DropdownMenuItem(
+                                        text = { Text("Sync Feed") },
+                                        leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null) },
+                                        enabled = !uiState.isSyncing && !uiState.isRefreshing,
+                                        onClick = { showMenu = false; viewModel.syncFeed() }
+                                    )
+                                }
                                 // Mirrors the web setting. One row, checkmark when on.
                                 val inOrder = feed?.listenInOrder == true
                                 DropdownMenuItem(
@@ -592,6 +597,7 @@ fun EpisodeListScreen(
                                             contentDescription = null
                                         )
                                     },
+                                    enabled = mayManage,
                                     onClick = { showMenu = false; viewModel.setListenInOrder(!inOrder) }
                                 )
                             }
@@ -740,6 +746,7 @@ fun EpisodeListScreen(
                             onPlay = { onPlayEpisode(episode.id) },
                             onTogglePlayedStatus = { viewModel.togglePlayed(episode.id, episode.played) },
                             onDownloadToServer = { viewModel.downloadToServer(episode.id) },
+                            canDownloadToServer = feed?.can_download != false,
                             onDownloadToDevice = { viewModel.downloadEpisode(episode.id) },
                             sharedWith = viewModel.sharedFromFeed(episode.id),
                             downloadActionOverride = when {

@@ -82,7 +82,9 @@ class FeedRepository(
                 next_up_episode_id = existingById[feed.id]?.next_up_episode_id,
                 next_up_position = existingById[feed.id]?.next_up_position,
                 is_owner = feed.is_owner,
-                owner_username = feed.owner_username
+                owner_username = feed.owner_username,
+                can_download = feed.may("can_download"),
+                can_manage_feed = feed.may("can_manage_feed")
             )
         }
 

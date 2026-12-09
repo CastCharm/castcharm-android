@@ -8,8 +8,29 @@ package com.castcharm.android.data.api.models
 data class AuthStatus(
     val setup_complete: Boolean,
     val auth_enabled: Boolean,
-    val logged_in: Boolean
+    val logged_in: Boolean,
+    // Multi-user servers; older ones omit both.
+    val must_change_password: Boolean = false,
+    val auth_method: String? = null,
 )
+
+/**
+ * Signed in by a session whose password is still the temporary one an admin
+ * issued. The server refuses everything else until it is replaced, and that is
+ * done in the web UI. A device key is unaffected, hence the auth_method check.
+ */
+fun AuthStatus.needsNewPassword(): Boolean =
+    logged_in && must_change_password && auth_method == "session"
+
+// POST /api/auth/login response. Older servers send only {"ok": true}.
+data class LoginResponse(
+    val ok: Boolean = true,
+    val must_change_password: Boolean = false,
+)
+
+const val TEMP_PASSWORD_MESSAGE =
+    "This account still has the temporary password your admin gave you. " +
+        "Sign in to CastCharm in a web browser to choose your own, then sign in here with it."
 
 // POST /api/auth/login body. The session cookie returned by the server is
 // captured automatically by PersistentCookieJar and persisted to disk.

@@ -75,5 +75,7 @@ data class EpisodeEntity(
     // Offline sync flags: set to true when the user makes a change while offline.
     // SyncWorker reads these and flushes the changes to the server, then clears them.
     val sync_pending_progress: Boolean = false,
-    val sync_pending_played: Boolean = false
+    val sync_pending_played: Boolean = false,
+    // Whether the server can download this episode (it has a link in the feed).
+    val has_enclosure: Boolean = true
 )

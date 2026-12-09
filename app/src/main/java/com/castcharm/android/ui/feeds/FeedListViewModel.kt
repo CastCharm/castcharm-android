@@ -275,12 +275,22 @@ class FeedListViewModel : ViewModel() {
 
     private fun plural(n: Int, word: String) = "$n $word${if (n == 1) "" else "s"}"
 
+    // A podcast shared without the Settings permission can't be synced by this
+    // account; it is skipped rather than sent to be refused.
     fun syncSelectedFeeds() = runBulk(
         verb = "Sync",
-        successText = { feeds, _ -> "Sync started for ${plural(feeds, "podcast")}" },
+        successText = { feeds, started ->
+            if (started == feeds) "Sync started for ${plural(feeds, "podcast")}"
+            else "Sync started for ${plural(started, "podcast")}; " +
+                "${feeds - started} shared without permission to sync"
+        },
     ) { id ->
-        CastCharmApp.apiClient.getApi().refreshFeed(id)
-        0
+        if (_uiState.value.feeds.firstOrNull { it.id == id }?.can_manage_feed == false) {
+            0
+        } else {
+            CastCharmApp.apiClient.getApi().refreshFeed(id)
+            1
+        }
     }
 
     /**

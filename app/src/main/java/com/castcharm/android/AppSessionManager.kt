@@ -29,6 +29,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.castcharm.android.data.api.AuthStore
+import com.castcharm.android.data.api.models.needsNewPassword
 import com.castcharm.android.data.api.models.ExchangeKeyRequest
 import com.castcharm.android.sync.SyncWorker
 import kotlinx.coroutines.channels.BufferOverflow
@@ -480,7 +481,9 @@ class AppSessionManager(
             val status = CastCharmApp.apiClient.getApi().getAuthStatus()
             // auth_enabled=false means the server has no password protection; the user
             // is implicitly "logged in" without credentials.
-            if (!status.auth_enabled || status.logged_in) {
+            // A session still on a temporary password counts as signed out:
+            // the server refuses everything else until it is replaced.
+            if (!status.auth_enabled || (status.logged_in && !status.needsNewPassword())) {
                 // Upgrade path for installs that predate key auth: while the old
                 // session cookie is still valid, quietly trade it for a key. Doing it
                 // here means an existing user is migrated on their next launch and

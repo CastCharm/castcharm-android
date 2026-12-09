@@ -39,7 +39,11 @@ data class FeedEntity(
     // Multi-user servers: whether this account owns the podcast or someone
     // shared it. A shared one is left, not deleted, and the owner's name shows.
     val is_owner: Boolean = true,
-    val owner_username: String? = null
+    val owner_username: String? = null,
+    // What a shared podcast's owner lets this account do (always true for
+    // one's own). Only the two the app has controls for are kept.
+    val can_download: Boolean = true,
+    val can_manage_feed: Boolean = true
 ) {
     val listenInOrder: Boolean get() = play_order == "oldest"
 }

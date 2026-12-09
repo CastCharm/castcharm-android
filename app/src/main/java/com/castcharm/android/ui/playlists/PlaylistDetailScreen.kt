@@ -200,6 +200,7 @@ fun PlaylistDetailScreen(
                                 onPlay = { viewModel.playFrom(episode.id); onPlaybackStarted() },
                                 onTogglePlayedStatus = { viewModel.togglePlayed(episode.id, episode.played) },
                                 onDownloadToServer = { viewModel.downloadToServer(episode.id) },
+                                canDownloadToServer = uiState.feeds.firstOrNull { it.id == episode.feed_id }?.can_download != false,
                                 onDownloadToDevice = { viewModel.downloadToDevice(episode.id) },
                                 sharedWith = viewModel.sharedFromHere(episode.id),
                                 downloadActionOverride = when {

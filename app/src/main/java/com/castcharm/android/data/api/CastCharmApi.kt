@@ -33,7 +33,7 @@ interface CastCharmApi {
     // Submits username/password credentials. The server sets a session cookie
     // on success, which PersistentCookieJar captures and persists automatically.
     @POST("api/auth/login")
-    suspend fun login(@Body request: LoginRequest)
+    suspend fun login(@Body request: LoginRequest): LoginResponse
 
     // Invalidates the server-side session. The cookie is cleared separately
     // by AppSessionManager.logoutAndForgetSession() → ApiClient.clearCookies().

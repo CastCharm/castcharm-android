@@ -13,6 +13,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.castcharm.android.CastCharmApp
 import com.castcharm.android.data.api.models.LoginRequest
+import com.castcharm.android.data.api.models.TEMP_PASSWORD_MESSAGE
+import com.castcharm.android.data.api.models.needsNewPassword
 import com.castcharm.android.ensureApiKey
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -112,6 +114,14 @@ class LoginViewModel : ViewModel() {
                     // No password on this server — go straight through.
                     _uiState.value = _uiState.value.copy(phase = LoginPhase.NO_PASSWORD)
                     finishLogin(serverUrl, skipCredentialsCall = true)
+                } else if (status.needsNewPassword()) {
+                    // A leftover session on a temporary password opens nothing.
+                    CastCharmApp.apiClient.clearCookies()
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        phase = LoginPhase.NEEDS_CREDS,
+                        errorMessage = TEMP_PASSWORD_MESSAGE,
+                    )
                 } else if (status.logged_in) {
                     // A pre-existing cookie session is still valid (e.g. reinstall
                     // preserved cookies via backup — rare given the new backup
@@ -160,7 +170,20 @@ class LoginViewModel : ViewModel() {
             try {
                 // The session cookie returned here is captured by PersistentCookieJar
                 // and persisted to disk — no need to store credentials after login.
-                CastCharmApp.apiClient.getApi().login(LoginRequest(username, password))
+                val result = CastCharmApp.apiClient.getApi().login(LoginRequest(username, password))
+                if (result.must_change_password) {
+                    // The server opens nothing but the password change until the
+                    // temporary password is replaced, and the app has no form for
+                    // that: drop the session and say where to do it.
+                    runCatching { CastCharmApp.apiClient.getApi().logout() }
+                    CastCharmApp.apiClient.clearCookies()
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        password = "",
+                        errorMessage = TEMP_PASSWORD_MESSAGE,
+                    )
+                    return@launch
+                }
                 Log.d("LoginViewModel", "Login successful")
                 finishLogin(serverUrl, skipCredentialsCall = false)
             } catch (e: Exception) {

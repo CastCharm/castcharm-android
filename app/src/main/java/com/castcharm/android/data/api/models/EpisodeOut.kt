@@ -37,4 +37,9 @@ data class EpisodeOut(
     val created_at: String,
     val feed_image_url: String?,
     val feed_title: String?,
+    // Whether the episode has a download link the server can fetch. Multi-user
+    // servers hide the link itself from someone a podcast is shared with, so
+    // this is the only way to tell; older servers omit it (null → judge by
+    // enclosure_url).
+    val has_enclosure: Boolean? = null,
 )
