@@ -72,6 +72,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import com.castcharm.android.ui.dashboard.HomeCardSetting
+import com.castcharm.android.ui.dashboard.HomeCards
 import com.castcharm.android.BuildConfig
 import com.castcharm.android.ui.shared_components.AppTopBarTitle
 import com.castcharm.android.ui.shared_components.OfflineModePanel
@@ -791,6 +793,8 @@ fun SettingsScreen(
                     }
                 }
 
+                HomeCardsSettingsCard()
+
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -1274,6 +1278,80 @@ private fun DiagnosticsCard() {
                     com.castcharm.android.diag.DiagLog.clear()
                     sizeKb = 0
                 }) { Text("Clear") }
+            }
+        }
+    }
+}
+
+// Settings → Home tab: which cards the Home tab shows, and in what order
+// (HomeCards). Saved the moment anything changes.
+@Composable
+private fun HomeCardsSettingsCard() {
+    val saved by HomeCards.settings.collectAsState(initial = null)
+    val cards = saved ?: return
+    val scope = rememberCoroutineScope()
+    fun save(updated: List<HomeCardSetting>) {
+        scope.launch { HomeCards.save(updated) }
+    }
+    fun move(from: Int, to: Int) = save(cards.toMutableList().apply { add(to, removeAt(from)) })
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.Home,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("Home tab", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            }
+            Text(
+                "Choose which cards the Home tab shows, and their order.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            cards.forEachIndexed { i, setting ->
+                val title = setting.card.title
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Switch(
+                        checked = setting.shown,
+                        onCheckedChange = { shown ->
+                            save(cards.toMutableList().apply { set(i, setting.copy(shown = shown)) })
+                        },
+                        modifier = Modifier.semantics { contentDescription = "Show $title" },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = MaterialTheme.colorScheme.primary,
+                            checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                            uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+                            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        ),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (setting.shown) MaterialTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = { move(i, i - 1) }, enabled = i > 0) {
+                        Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Move $title up")
+                    }
+                    IconButton(onClick = { move(i, i + 1) }, enabled = i < cards.lastIndex) {
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Move $title down")
+                    }
+                }
+            }
+            if (cards != HomeCards.DEFAULT) {
+                TextButton(onClick = { save(HomeCards.DEFAULT) }) { Text("Reset to default") }
             }
         }
     }

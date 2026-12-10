@@ -25,6 +25,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -75,6 +76,8 @@ fun DashboardScreen(
     onPlayMediaId: (String) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val homeCards by viewModel.homeCards.collectAsState()
+    val cards = homeCards?.filter { it.shown }?.map { it.card }
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(isOfflineMode) { viewModel.setOffline(isOfflineMode) }
 
@@ -112,6 +115,7 @@ fun DashboardScreen(
                 onNavigateToDownloads = onNavigateToDownloads,
                 isReconnectInFlight = isReconnectInFlight,
                 onRetryConnection = onRetryConnection,
+                showCatchUp = cards?.contains(HomeCard.GET_CAUGHT_UP) != false,
                 catchUp = {
                     GetCaughtUpCard(
                         uiState = uiState, isOffline = true,
@@ -130,6 +134,10 @@ fun DashboardScreen(
             uiState.catchUpLoading ||
             uiState.suggestionsLoading ||
             uiState.backlogLoading
+
+        // Until the saved card choice is read (a moment), show nothing rather
+        // than briefly the default order.
+        if (cards == null) return@Scaffold
 
         PullToRefreshBox(
             // Was `anyLoading`, which meant every automatic section load animated the
@@ -152,198 +160,202 @@ fun DashboardScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item {
-                GetCaughtUpCard(
-                    uiState = uiState, isOffline = false,
-                    onPlayAll = { uiState.catchUpPlaylist?.let { onPlayMediaId("playlist_${it.id}") } },
-                    onPlayItem = { ep -> uiState.catchUpPlaylist?.let { onPlayMediaId("playlist_${it.id}_from_${ep.id}") } },
-                    onTitleClick = { ep -> onNavigateToEpisode(ep.feed_id, ep.id) }
-                )
-            }
-
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    StatCard(
-                        modifier = Modifier.weight(1f),
-                        icon = Icons.Default.Podcasts,
-                        label = "Podcasts",
-                        value = if (uiState.statsLoading) "…" else uiState.podcastsTotal.toString(),
-                        sub = if (uiState.statsLoading) {
-                            "Loading…"
-                        } else {
-                            "${uiState.feedsTotal} total feeds"
-                        },
-                        isLoading = uiState.statsLoading,
-                        onClick = onNavigateToFeeds
-                    )
-                    StatCard(
-                        modifier = Modifier.weight(1f),
-                        icon = Icons.Default.PhoneAndroid,
-                        label = "Device Storage",
-                        value = if (uiState.statsLoading) "…" else formatBytes(uiState.deviceStorageBytes),
-                        sub = if (uiState.statsLoading) {
-                            "Loading…"
-                        } else if (uiState.deviceQuotaBytes > 0) {
-                            "of ${formatBytes(uiState.deviceQuotaBytes)} quota"
-                        } else {
-                            "used on device"
-                        },
-                        isLoading = uiState.statsLoading,
-                        onClick = onNavigateToDownloads
-                    )
+            if (cards.isEmpty()) {
+                item {
+                    EmptySectionText("Every Home card is hidden. Choose which to show in Settings → Home tab.")
                 }
             }
-
-            item {
-                DashboardCard(
-                    title = "Feed Health",
-                    isLoading = uiState.feedHealthLoading
-                ) {
-                    when {
-                        uiState.feedHealthLoading && uiState.feedErrors.isEmpty() -> {
-                            InlineLoadingRows(count = 2)
-                        }
-
-                        uiState.feedErrors.isEmpty() -> {
-                            Row(
-                                modifier = Modifier.padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    "All feeds healthy",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-
-                        else -> {
-                            uiState.feedErrors.forEach { feed ->
-                                FeedErrorRow(feed = feed, onClick = { onNavigateToFeed(feed.id) })
-                            }
-                        }
+            items(cards, key = { it.key }) { card ->
+                when (card) {
+                    HomeCard.GET_CAUGHT_UP -> {
+                        GetCaughtUpCard(
+                            uiState = uiState, isOffline = false,
+                            onPlayAll = { uiState.catchUpPlaylist?.let { onPlayMediaId("playlist_${it.id}") } },
+                            onPlayItem = { ep -> uiState.catchUpPlaylist?.let { onPlayMediaId("playlist_${it.id}_from_${ep.id}") } },
+                            onTitleClick = { ep -> onNavigateToEpisode(ep.feed_id, ep.id) }
+                        )
                     }
-                }
-            }
-
-            item {
-                DashboardCard(
-                    title = "Continue Listening",
-                    isLoading = uiState.continueListeningLoading
-                ) {
-                    when {
-                        uiState.continueListeningLoading && uiState.continueListening.isEmpty() -> {
-                            InlineLoadingRows(count = 3)
-                        }
-
-                        uiState.continueListening.isEmpty() -> {
-                            EmptySectionText("Nothing to resume right now.")
-                        }
-
-                        else -> {
-                            uiState.continueListening.forEach { item ->
-                                EpisodeRow(
-                                    episode = item.episode,
-                                    feedTitle = item.feed?.title ?: "",
-                                    sub = item.episode.play_position_seconds.let { pos ->
-                                        if (pos > 59) "${pos / 60}m in" else ""
-                                    },
-                                    onTitleClick = { onNavigateToEpisode(item.episode.feed_id, item.episode.id) },
-                                    onPlayClick = { onPlayEpisode(item.episode.id) }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            item {
-                DashboardCard(
-                    title = "Suggested Listening",
-                    isLoading = uiState.suggestionsLoading,
-                    action = {
-                        IconButton(
-                            onClick = { viewModel.refreshSuggestions() },
-                            enabled = !uiState.suggestionsLoading
+                    HomeCard.STATS -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            if (uiState.suggestionsLoading) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .semantics { contentDescription = "Refreshing suggestions" },
-                                    strokeWidth = 2.dp
-                                )
-                            } else {
-                                Icon(
-                                    Icons.Default.Refresh,
-                                    contentDescription = "Refresh suggestions",
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                            StatCard(
+                                modifier = Modifier.weight(1f),
+                                icon = Icons.Default.Podcasts,
+                                label = "Podcasts",
+                                value = if (uiState.statsLoading) "…" else uiState.podcastsTotal.toString(),
+                                sub = if (uiState.statsLoading) {
+                                    "Loading…"
+                                } else {
+                                    "${uiState.feedsTotal} total feeds"
+                                },
+                                isLoading = uiState.statsLoading,
+                                onClick = onNavigateToFeeds
+                            )
+                            StatCard(
+                                modifier = Modifier.weight(1f),
+                                icon = Icons.Default.PhoneAndroid,
+                                label = "Device Storage",
+                                value = if (uiState.statsLoading) "…" else formatBytes(uiState.deviceStorageBytes),
+                                sub = if (uiState.statsLoading) {
+                                    "Loading…"
+                                } else if (uiState.deviceQuotaBytes > 0) {
+                                    "of ${formatBytes(uiState.deviceQuotaBytes)} quota"
+                                } else {
+                                    "used on device"
+                                },
+                                isLoading = uiState.statsLoading,
+                                onClick = onNavigateToDownloads
+                            )
                         }
                     }
-                ) {
-                    when {
-                        uiState.suggestionsLoading && uiState.suggestionBuckets.isEmpty() -> {
-                            InlineLoadingRows(count = 3)
-                        }
+                    HomeCard.FEED_HEALTH -> {
+                        DashboardCard(
+                            title = "Feed Health",
+                            isLoading = uiState.feedHealthLoading
+                        ) {
+                            when {
+                                uiState.feedHealthLoading && uiState.feedErrors.isEmpty() -> {
+                                    InlineLoadingRows(count = 2)
+                                }
 
-                        uiState.suggestionBuckets.isEmpty() -> {
-                            EmptySectionText("No suggestions available right now.")
-                        }
+                                uiState.feedErrors.isEmpty() -> {
+                                    Row(
+                                        modifier = Modifier.padding(vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.CheckCircle,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            "All feeds healthy",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
 
-                        else -> {
-                            uiState.suggestionBuckets.forEach { bucket ->
-                                Text(
-                                    text = bucket.label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
-                                )
-                                HorizontalDivider(thickness = 0.5.dp)
-                                bucket.items.forEach { item ->
-                                    EpisodeRow(
-                                        episode = item.episode,
-                                        feedTitle = item.feed?.title ?: "",
-                                        sub = item.episode.duration?.let { formatDuration(it) } ?: "",
-                                        onTitleClick = { onNavigateToEpisode(item.episode.feed_id, item.episode.id) },
-                                        onPlayClick = { onPlayEpisode(item.episode.id) }
-                                    )
+                                else -> {
+                                    uiState.feedErrors.forEach { feed ->
+                                        FeedErrorRow(feed = feed, onClick = { onNavigateToFeed(feed.id) })
+                                    }
                                 }
                             }
                         }
                     }
-                }
-            }
+                    HomeCard.CONTINUE_LISTENING -> {
+                        DashboardCard(
+                            title = "Continue Listening",
+                            isLoading = uiState.continueListeningLoading
+                        ) {
+                            when {
+                                uiState.continueListeningLoading && uiState.continueListening.isEmpty() -> {
+                                    InlineLoadingRows(count = 3)
+                                }
 
-            item {
-                DashboardCard(
-                    title = "Top Backlog",
-                    isLoading = uiState.backlogLoading
-                ) {
-                    when {
-                        uiState.backlogLoading && uiState.topBacklog.isEmpty() -> {
-                            InlineLoadingRows(count = 3)
+                                uiState.continueListening.isEmpty() -> {
+                                    EmptySectionText("Nothing to resume right now.")
+                                }
+
+                                else -> {
+                                    uiState.continueListening.forEach { item ->
+                                        EpisodeRow(
+                                            episode = item.episode,
+                                            feedTitle = item.feed?.title ?: "",
+                                            sub = item.episode.play_position_seconds.let { pos ->
+                                                if (pos > 59) "${pos / 60}m in" else ""
+                                            },
+                                            onTitleClick = { onNavigateToEpisode(item.episode.feed_id, item.episode.id) },
+                                            onPlayClick = { onPlayEpisode(item.episode.id) }
+                                        )
+                                    }
+                                }
+                            }
                         }
+                    }
+                    HomeCard.SUGGESTED -> {
+                        DashboardCard(
+                            title = "Suggested Listening",
+                            isLoading = uiState.suggestionsLoading,
+                            action = {
+                                IconButton(
+                                    onClick = { viewModel.refreshSuggestions() },
+                                    enabled = !uiState.suggestionsLoading
+                                ) {
+                                    if (uiState.suggestionsLoading) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier
+                                                .size(18.dp)
+                                                .semantics { contentDescription = "Refreshing suggestions" },
+                                            strokeWidth = 2.dp
+                                        )
+                                    } else {
+                                        Icon(
+                                            Icons.Default.Refresh,
+                                            contentDescription = "Refresh suggestions",
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        ) {
+                            when {
+                                uiState.suggestionsLoading && uiState.suggestionBuckets.isEmpty() -> {
+                                    InlineLoadingRows(count = 3)
+                                }
 
-                        uiState.topBacklog.isEmpty() -> {
-                            EmptySectionText("Nothing piling up right now.")
+                                uiState.suggestionBuckets.isEmpty() -> {
+                                    EmptySectionText("No suggestions available right now.")
+                                }
+
+                                else -> {
+                                    uiState.suggestionBuckets.forEach { bucket ->
+                                        Text(
+                                            text = bucket.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                                        )
+                                        HorizontalDivider(thickness = 0.5.dp)
+                                        bucket.items.forEach { item ->
+                                            EpisodeRow(
+                                                episode = item.episode,
+                                                feedTitle = item.feed?.title ?: "",
+                                                sub = item.episode.duration?.let { formatDuration(it) } ?: "",
+                                                onTitleClick = { onNavigateToEpisode(item.episode.feed_id, item.episode.id) },
+                                                onPlayClick = { onPlayEpisode(item.episode.id) }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
+                    }
+                    HomeCard.TOP_BACKLOG -> {
+                        DashboardCard(
+                            title = "Top Backlog",
+                            isLoading = uiState.backlogLoading
+                        ) {
+                            when {
+                                uiState.backlogLoading && uiState.topBacklog.isEmpty() -> {
+                                    InlineLoadingRows(count = 3)
+                                }
 
-                        else -> {
-                            uiState.topBacklog.forEach { feed ->
-                                FeedBacklogRow(feed = feed, onClick = { onNavigateToFeed(feed.id) })
+                                uiState.topBacklog.isEmpty() -> {
+                                    EmptySectionText("Nothing piling up right now.")
+                                }
+
+                                else -> {
+                                    uiState.topBacklog.forEach { feed ->
+                                        FeedBacklogRow(feed = feed, onClick = { onNavigateToFeed(feed.id) })
+                                    }
+                                }
                             }
                         }
                     }
@@ -360,6 +372,7 @@ private fun OfflineDashboardContent(
     onNavigateToDownloads: () -> Unit,
     isReconnectInFlight: Boolean = false,
     onRetryConnection: (() -> Unit)? = null,
+    showCatchUp: Boolean = true,
     catchUp: @Composable () -> Unit = {}
 ) {
     Column(
@@ -370,13 +383,17 @@ private fun OfflineDashboardContent(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         OfflineModePanel(
-            message = "You’re offline. Episodes saved on this phone still play, and Get Caught Up below shows the ones you have.",
+            message = if (showCatchUp) {
+                "You’re offline. Episodes saved on this phone still play, and Get Caught Up below shows the ones you have."
+            } else {
+                "You’re offline. Episodes saved on this phone still play."
+            },
             primaryActionLabel = "Go to Downloads",
             onPrimaryAction = onNavigateToDownloads,
             reconnectInFlight = isReconnectInFlight,
             onRetryConnection = onRetryConnection
         )
-        catchUp()
+        if (showCatchUp) catchUp()
     }
 }
 

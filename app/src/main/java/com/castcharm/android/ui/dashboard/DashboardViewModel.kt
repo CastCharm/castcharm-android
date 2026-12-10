@@ -8,6 +8,9 @@ package com.castcharm.android.ui.dashboard
 //   - Suggestion Buckets (bucketed by duration: < 15 min, 15–45 min, etc.)
 //   - Top Backlog (feeds sorted by unplayed count)
 //
+// Which of these cards show, and in what order, is the user's choice
+// (HomeCards); a hidden Suggested Listening card isn't fetched at all.
+//
 // Each section has its own loading flag so the UI can show skeletons for each
 // section independently while data arrives. sawAnyFailure tracks whether any
 // individual section failed so a single toast is shown at the end rather than
@@ -39,7 +42,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -95,6 +100,10 @@ class DashboardViewModel : ViewModel() {
     private val offline = MutableStateFlow(CastCharmApp.isOfflineMode)
 
     fun setOffline(isOffline: Boolean) { offline.value = isOffline }
+
+    /** The cards to show, in order; null until the saved choice is read. */
+    val homeCards: StateFlow<List<HomeCardSetting>?> =
+        HomeCards.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     init {
         // Feed titles for every card, offline too.
@@ -338,7 +347,10 @@ class DashboardViewModel : ViewModel() {
                     _uiState.update { it.copy(newestLoading = false) }
                 }
 
-                try {
+                val showSuggestions = HomeCards.settings.first().any { it.card == HomeCard.SUGGESTED && it.shown }
+                if (!showSuggestions) {
+                    _uiState.update { it.copy(suggestionsLoading = false) }
+                } else try {
                     val suggestions = CastCharmApp.apiClient.getApi().getSuggestions()
                     val feedMap = _feedMap.value
 
