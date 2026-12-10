@@ -138,9 +138,9 @@ fun PlayerScreen(
                             Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Minimize")
                         }
 
-                        if (uiState.sleepTimerRemainingMs > 0) {
+                        uiState.sleepTimerLabel?.let { sleep ->
                             Text(
-                                text = "Sleep ${formatTime(uiState.sleepTimerRemainingMs / 1000)}",
+                                text = "Sleep: $sleep",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -224,8 +224,9 @@ fun PlayerScreen(
                         onSpeedChange = { viewModel.setPlaybackSpeed(it) },
                         isPlayed = episode.played,
                         onMarkPlayed = { viewModel.markPlayed() },
-                        sleepTimerRemainingMs = uiState.sleepTimerRemainingMs,
-                        onSleepTimer = { viewModel.startSleepTimer(it) },
+                        sleepTimerLabel = uiState.sleepTimerShortLabel,
+                        onSleepMinutes = { viewModel.setSleepMinutes(it) },
+                        onSleepEpisodes = { viewModel.setSleepEpisodes(it) },
                         onStop = {
                             viewModel.stop()
                             onStop()
@@ -442,22 +443,20 @@ fun SecondaryControls(
     onSpeedChange: (Float) -> Unit = {},
     isPlayed: Boolean,
     onMarkPlayed: () -> Unit = {},
-    sleepTimerRemainingMs: Long = 0L,
-    onSleepTimer: (Int) -> Unit = {},
+    sleepTimerLabel: String? = null,
+    onSleepMinutes: (Int) -> Unit = {},
+    onSleepEpisodes: (Int) -> Unit = {},
     onStop: () -> Unit = {}
 ) {
     var showSpeedMenu by remember { mutableStateOf(false) }
     var showSleepMenu by remember { mutableStateOf(false) }
 
     val speeds = listOf(0.5f, 0.7f, 1.0f, 1.2f, 1.5f, 1.7f, 2.0f, 2.5f, 3.0f)
-    val sleepOptions = listOf(
-        0 to "Off",
-        5 to "5 min",
-        10 to "10 min",
-        15 to "15 min",
-        30 to "30 min",
-        60 to "60 min"
-    )
+    val sleepOptions: List<Pair<String, () -> Unit>> =
+        listOf(0 to "Off", 5 to "5 min", 10 to "10 min", 15 to "15 min", 30 to "30 min", 60 to "60 min")
+            .map { (minutes, label) -> label to { onSleepMinutes(minutes) } } +
+        listOf(1 to "End of episode", 2 to "After 2 episodes", 3 to "After 3 episodes")
+            .map { (count, label) -> label to { onSleepEpisodes(count) } }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -503,7 +502,7 @@ fun SecondaryControls(
         }
 
         Box {
-            val sleepTimerActive = sleepTimerRemainingMs > 0L
+            val sleepTimerActive = sleepTimerLabel != null
             OutlinedButton(
                 onClick = { showSleepMenu = true },
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
@@ -520,7 +519,7 @@ fun SecondaryControls(
                 )
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    text = if (sleepTimerActive) formatTime(sleepTimerRemainingMs / 1000) else "Sleep",
+                    text = sleepTimerLabel ?: "Sleep",
                     style = MaterialTheme.typography.labelLarge,
                     color = if (sleepTimerActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 )
@@ -530,11 +529,11 @@ fun SecondaryControls(
                 expanded = showSleepMenu,
                 onDismissRequest = { showSleepMenu = false }
             ) {
-                sleepOptions.forEach { (minutes, label) ->
+                sleepOptions.forEach { (label, choose) ->
                     DropdownMenuItem(
                         text = { Text(label) },
                         onClick = {
-                            onSleepTimer(minutes)
+                            choose()
                             showSleepMenu = false
                         }
                     )

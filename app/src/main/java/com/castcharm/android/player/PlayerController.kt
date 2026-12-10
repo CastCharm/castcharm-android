@@ -515,6 +515,7 @@ class PlayerController(private val context: Context) {
     // than in a screen's ViewModel so it works with the player screen closed.
     private fun advanceFromServerIfNeeded() {
         if (hasNextMediaItem()) return
+        if (SleepTimer.stoppedPlayback) return   // the sleep timer ended playback here
         if (CastCharmApp.isOfflineMode || !CastCharmApp.apiClient.isInitialized) return
         scope.launch {
             try {

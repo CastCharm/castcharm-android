@@ -13,7 +13,8 @@ package com.castcharm.android.ui.player
 //   - Progress and played state are written by PlayerService only; this
 //     ViewModel never writes them (two writers used to disagree on the
 //     threshold and flip episodes between played and unplayed).
-//   - Sleep timer: counts down in UI state only; pauses the player when it hits 0.
+//   - Sleep timer: lives in player/SleepTimer, enforced by PlayerService; this
+//     only sets it and turns it into labels for the screen.
 //   - justMarkedPlayed: one-shot flag consumed by PlayerScreen to auto-dismiss.
 
 import androidx.lifecycle.ViewModel
@@ -23,13 +24,13 @@ import com.castcharm.android.data.db.AppDatabase
 import com.castcharm.android.data.db.entities.EpisodeEntity
 import com.castcharm.android.data.db.entities.FeedEntity
 import com.castcharm.android.data.repository.EpisodeRepository
+import com.castcharm.android.player.SleepTimer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 data class PlayerUiState(
@@ -40,8 +41,8 @@ data class PlayerUiState(
     val duration: Long = 0L,
     val playbackSpeed: Float = 1f,
     val isLoading: Boolean = false,
-    val sleepTimerMinutes: Int = 0,
-    val sleepTimerRemainingMs: Long = 0L,
+    val sleepTimerLabel: String? = null,        // null = off
+    val sleepTimerShortLabel: String? = null,
     val justMarkedPlayed: Boolean = false
 )
 
@@ -53,13 +54,27 @@ class PlayerViewModel : ViewModel() {
     private val playerController = CastCharmApp.playerController
 
     private var playbackStateCollectionJob: Job? = null
-    private var sleepTimerJob: Job? = null
     private var loadEpisodeJob: Job? = null
 
     private var autoPlayedThresholdPct: Float = 0.98f
     private var currentlyLoadedEpisodeId: Int? = null
 
     init {
+        // Minutes tick down once a second; an episode count changes only when
+        // an episode ends.
+        viewModelScope.launch {
+            SleepTimer.mode.collectLatest { mode ->
+                while (true) {
+                    _uiState.value = _uiState.value.copy(
+                        sleepTimerLabel = SleepTimer.label(mode),
+                        sleepTimerShortLabel = SleepTimer.label(mode, short = true),
+                    )
+                    if (mode !is SleepTimer.Mode.Minutes) break
+                    delay(1000)
+                }
+            }
+        }
+
         // The played-threshold is read once per process, not once per open.
         //
         // This ViewModel is scoped to the "player" navigation entry, so it is
@@ -309,52 +324,12 @@ class PlayerViewModel : ViewModel() {
         }
     }
 
-    // Starts a countdown coroutine that pauses playback when it reaches zero.
-    // Calling with minutes <= 0 cancels any existing timer (timer off).
-    // Replacing an existing timer by calling startSleepTimer() again is safe —
-    // the old job is cancelled before the new one starts.
-    fun startSleepTimer(minutes: Int) {
-        sleepTimerJob?.cancel()
-
-        if (minutes <= 0) {
-            _uiState.value = _uiState.value.copy(
-                sleepTimerMinutes = 0,
-                sleepTimerRemainingMs = 0
-            )
-            return
-        }
-
-        _uiState.value = _uiState.value.copy(
-            sleepTimerMinutes = minutes,
-            sleepTimerRemainingMs = minutes * 60 * 1000L
-        )
-
-        sleepTimerJob = viewModelScope.launch {
-            var remaining = minutes * 60 * 1000L
-
-            while (isActive && remaining > 0) {
-                delay(1000)
-                remaining -= 1000
-                _uiState.value = _uiState.value.copy(
-                    sleepTimerRemainingMs = remaining
-                )
-            }
-
-            if (isActive) {
-                // Timer expired — pause and reset the timer display.
-                playerController.pause()
-                _uiState.value = _uiState.value.copy(
-                    sleepTimerMinutes = 0,
-                    sleepTimerRemainingMs = 0,
-                    isPlaying = false
-                )
-            }
-        }
-    }
+    // PlayerService enforces the timer, so it keeps running in the background.
+    fun setSleepMinutes(minutes: Int) = SleepTimer.setMinutes(minutes)
+    fun setSleepEpisodes(count: Int) = SleepTimer.setEpisodes(count)
 
     override fun onCleared() {
         playbackStateCollectionJob?.cancel()
-        sleepTimerJob?.cancel()
         loadEpisodeJob?.cancel()
         super.onCleared()
     }

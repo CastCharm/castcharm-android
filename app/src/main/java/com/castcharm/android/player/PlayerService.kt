@@ -527,6 +527,24 @@ class PlayerService : MediaLibraryService() {
             Log.d(TAG, "ExoPlayer built OK")
 
             latestPlaybackSpeed = player.playbackParameters.speed
+            serviceScope.launch(Dispatchers.Main) {
+                SleepTimer.mode.collectLatest { applySleepTimer(it) }
+            }
+        }
+    }
+
+    // Enforces SleepTimer. For the last episode the timer allows, ExoPlayer
+    // pauses at its end instead of moving on (onPlayWhenReadyChanged sees that);
+    // a time limit just waits it out. collectLatest cancels the wait when the
+    // timer changes.
+    private suspend fun applySleepTimer(mode: SleepTimer.Mode) {
+        player.pauseAtEndOfMediaItems = mode is SleepTimer.Mode.Episodes && mode.left == 1
+        DiagLog.log("sleep", "timer → $mode")
+        if (mode is SleepTimer.Mode.Minutes) {
+            delay(mode.endsAtElapsedMs - android.os.SystemClock.elapsedRealtime())
+            DiagLog.log("sleep", "time is up → pausing ${player.currentMediaItem?.mediaId ?: "none"}")
+            player.pause()
+            SleepTimer.cancel()
         }
     }
 
@@ -555,6 +573,7 @@ class PlayerService : MediaLibraryService() {
                 // Start/stop the 1-second progress sync loop in sync with play/pause.
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     DiagLog.log("player", "${if (isPlaying) "playing" else "paused"} ${player.currentMediaItem?.mediaId ?: "none"} at ${player.currentPosition / 1000}s")
+                    if (isPlaying) SleepTimer.playbackResumed()
                     if (isPlaying) startProgressTracking() else stopProgressTracking()
                 }
 
@@ -623,6 +642,18 @@ class PlayerService : MediaLibraryService() {
                     val finishedId = oldPosition.mediaItem?.mediaId?.removePrefix("episode_")?.toIntOrNull() ?: return
                     DiagLog.log("player", "episode $finishedId reached its end at ${oldPosition.positionMs / 1000}s → marking played, moving on")
                     serviceScope.launch { markPlayed(finishedId) }
+                    SleepTimer.episodeFinished()
+                }
+
+                // The sleep timer's last episode: ExoPlayer paused at its end
+                // (pauseAtEndOfMediaItems) rather than moving on, so the usual
+                // transition that marks it played hasn't happened.
+                override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                    if (reason != Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) return
+                    val episodeId = currentEpisodeId()
+                    DiagLog.log("sleep", "stopped at the end of episode ${episodeId ?: "?"}")
+                    SleepTimer.episodeFinished()
+                    serviceScope.launch { episodeId?.let { markPlayed(it) } }
                 }
 
                 // When the episode finishes naturally, mark it played immediately
@@ -632,6 +663,9 @@ class PlayerService : MediaLibraryService() {
                         val episodeId = currentEpisodeId()
                         DiagLog.log("player", "queue ended on episode ${episodeId ?: "?"} → marking played")
                         serviceScope.launch { episodeId?.let { markPlayed(it) } }
+                        if (SleepTimer.episodeFinished()) {
+                            DiagLog.log("sleep", "stopped at the end of the queue")
+                        }
                     }
                 }
 
@@ -1232,6 +1266,7 @@ class PlayerService : MediaLibraryService() {
 
     override fun onDestroy() {
         DiagLog.log("service", "destroyed ${DiagLog.sinceStart()}")
+        SleepTimer.cancel()
         stopProgressTracking()
         connectivityModeJob?.cancel()
         mediaSession?.release()
