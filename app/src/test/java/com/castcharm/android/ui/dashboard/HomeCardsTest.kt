@@ -6,9 +6,13 @@ import org.junit.Test
 class HomeCardsTest {
 
     @Test
-    fun outOfTheBoxEveryCardShowsWithContinueListeningFirst() {
+    fun outOfTheBoxEveryCardShowsInTheDefaultOrder() {
         val cards = HomeCards.parse(null)
-        assertEquals(HomeCard.CONTINUE_LISTENING, cards.first().card)
+        assertEquals(
+            listOf(HomeCard.STATS, HomeCard.FEED_HEALTH, HomeCard.CONTINUE_LISTENING,
+                   HomeCard.GET_CAUGHT_UP, HomeCard.SUGGESTED, HomeCard.TOP_BACKLOG),
+            cards.map { it.card }
+        )
         assertEquals(HomeCard.entries.size, cards.count { it.shown })
     }
 

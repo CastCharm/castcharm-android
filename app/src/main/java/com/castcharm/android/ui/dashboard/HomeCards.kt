@@ -15,11 +15,12 @@ import com.castcharm.android.dataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
+// Declared in the default order.
 enum class HomeCard(val key: String, val title: String) {
-    CONTINUE_LISTENING("continue", "Continue Listening"),
-    GET_CAUGHT_UP("catch_up", "Get Caught Up"),
     STATS("stats", "Podcasts and storage"),
     FEED_HEALTH("health", "Feed Health"),
+    CONTINUE_LISTENING("continue", "Continue Listening"),
+    GET_CAUGHT_UP("catch_up", "Get Caught Up"),
     SUGGESTED("suggested", "Suggested Listening"),
     TOP_BACKLOG("backlog", "Top Backlog"),
 }
@@ -29,7 +30,7 @@ data class HomeCardSetting(val card: HomeCard, val shown: Boolean)
 object HomeCards {
     private val KEY = stringPreferencesKey("home_cards")
 
-    /** Out of the box: every card, Continue Listening first. */
+    /** Out of the box: every card, in the order HomeCard declares them. */
     val DEFAULT: List<HomeCardSetting> = HomeCard.entries.map { HomeCardSetting(it, shown = true) }
 
     fun parse(saved: String?): List<HomeCardSetting> {
